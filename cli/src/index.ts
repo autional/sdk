@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import inquirer from 'inquirer';
 import { checkOAuthClient, describeVerdict, describeCorsVerdict, probeCors, probeAuthorize, describeAuthorizeVerdict } from './oauth-client-guard.js';
+import { TRUST_DOMAINS, type TrustDomainKey } from './trust-domains.js';
 
 const AUTIONAL_DEPS = {
   react: ['react', 'react-dom', 'react-router-dom', '@autional/react', '@autional/core'],
@@ -23,26 +24,17 @@ const AUTIONAL_SERVICES = [
   { name: 'wallet', value: 'wallet', checked: false },
 ];
 
-const REGION_DEFAULTS = {
-  com: {
-    issuer: 'https://api.autional.com',
-    apiUrl: 'https://api.autional.com/bff',
-    authorizeUrl: 'https://auth.autional.com/oauth/api/v1/oauth/authorize',
-  },
-  cn: {
-    issuer: 'https://api.autional.cn',
-    apiUrl: 'https://api.autional.cn/bff',
-    authorizeUrl: 'https://auth.autional.cn/oauth/api/v1/oauth/authorize',
-  },
-} as const;
-
-type RegionKey = keyof typeof REGION_DEFAULTS;
+const REGION_DEFAULTS = TRUST_DOMAINS;
+type RegionKey = TrustDomainKey;
 
 const REGION_FLAG: string | undefined = (() => {
-  const eq = process.argv.find((a) => a.startsWith('--region='));
-  if (eq) return eq.slice('--region='.length);
-  const i = process.argv.indexOf('--region');
-  return i !== -1 ? process.argv[i + 1] : undefined;
+  for (const flag of ['--region', '--trust-domain']) {
+    const eq = process.argv.find((a) => a.startsWith(flag + '='));
+    if (eq) return eq.slice(flag.length + 1);
+    const i = process.argv.indexOf(flag);
+    if (i !== -1) return process.argv[i + 1];
+  }
+  return undefined;
 })();
 
 /** `--app-id=<id>`: skip the prompt and prefill (used by CI / agents). */
@@ -861,7 +853,7 @@ function generateEnv(answers: Answers): string {
 
 async function main() {
   if (REGION_FLAG !== undefined && !(REGION_FLAG in REGION_DEFAULTS)) {
-    console.error(`Unknown region "${REGION_FLAG}" — expected "com" or "cn".`);
+    console.error(`Unknown trust domain "${REGION_FLAG}" — expected "com", "cn", or "kuaidenglu".`);
     process.exit(1);
   }
 
@@ -951,11 +943,12 @@ async function main() {
     {
       type: 'list',
       name: 'region',
-      message: 'Autional region:',
+      message: 'Autional trust domain:',
       when: () => REGION_FLAG === undefined,
       choices: [
         { name: '.com (global)', value: 'com' },
         { name: '.cn (mainland China)', value: 'cn' },
+        { name: 'Kuaidenglu (kuaidenglu.com)', value: 'kuaidenglu' },
       ],
     },
     {
@@ -1198,7 +1191,7 @@ dist/
 
 Scaffolded with the Autional onboarding CLI.
 
-Autional services: ${answers.services.join(', ') || 'none selected'} · Region: .${answers.region}
+Autional services: ${answers.services.join(', ') || 'none selected'} · Trust domain: ${region.label}
 
 ## Getting Started
 
@@ -1267,7 +1260,7 @@ This project uses the Autional SDK for authentication and API access:
 
   Framework:  ${answers.framework}
   TypeScript: ${answers.typescript ? 'yes' : 'no'}
-  Region:     .${answers.region}
+  Trust domain: ${region.label}
   Services:   ${answers.services.join(', ') || 'none'}
   App ID:     ${answers.appId}
 `);

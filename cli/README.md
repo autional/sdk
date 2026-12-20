@@ -39,13 +39,15 @@ You'll be prompted for:
 | Project name | Directory name for the new project |
 | Framework | React (Vite), Vue (Vite), or Next.js (App Router) |
 | TypeScript | Whether to scaffold with TypeScript (default: yes) |
-| Region | `.com` (global) or `.cn` (mainland China) — sets region defaults |
+| Trust domain | `.com` (global), `.cn` (mainland China), or `Kuaidenglu` (kuaidenglu.com) — sets endpoint defaults |
 | Autional services | Checkbox selection: identity, mfa, billing, wallet |
 | App ID | OAuth client ID registered in Autional |
 
-Skip the region prompt with a flag:
+Skip the trust-domain prompt with a flag (`--region` remains supported):
 
 ```bash
+npx @autional/onboard --trust-domain cn
+# legacy:
 npx @autional/onboard --region cn
 ```
 
@@ -126,12 +128,13 @@ Vue scaffolds use `@autional/core` directly with provide/inject.
 
 ## Autional Backend
 
-The scaffold targets the Autional cloud for the selected region:
+The scaffold targets the selected trust domain's API/auth hosts:
 
-| Region | `AUTIONAL_ISSUER` | `AUTIONAL_API_URL` |
-|--------|-------------------|--------------------|
+| Trust domain | `AUTIONAL_ISSUER` | `AUTIONAL_API_URL` |
+|---|---|---|
 | `.com` | `https://api.autional.com` | `https://api.autional.com/bff` |
 | `.cn` | `https://api.autional.cn` | `https://api.autional.cn/bff` |
+| `Kuaidenglu` | `https://api.kuaidenglu.com` | `https://api.kuaidenglu.com/bff` |
 
 Override via env vars (`VITE_` for Vite, `NEXT_PUBLIC_` for Next.js), e.g.
 `VITE_AUTIONAL_API_URL`. The API URL must include the `/bff` gateway path.

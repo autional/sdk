@@ -1,6 +1,6 @@
 /**
  * @autional/api-oauth — Auto-generated from oauth-service internal/docs/docs.go
- * Generated: 2026-11-16
+ * Generated: 2026-12-21
  * DO NOT EDIT — run `python sdk/scripts/generate-api-packages.py` to regenerate
  */
 
@@ -129,6 +129,22 @@ export interface AuthorizeURLResponse {
   state?: string;  // 状态
 }
 
+export interface BatchAssignClientTrustDomainItem {
+  clientId: string;
+  trustDomainId: string;
+}
+
+export interface BatchAssignClientTrustDomainResult {
+  clientId?: string;
+  error?: string;
+  status?: string;
+  trustDomainId?: string;
+}
+
+export interface BatchAssignClientTrustDomainsRequest {
+  items: BatchAssignClientTrustDomainItem[];
+}
+
 export interface BatchRevokeUserTokensResponse {
   revokedAccessTokens?: number;
   revokedRefreshTokens?: number;
@@ -165,6 +181,7 @@ export interface ClientRegistrationRequest {
   softwareVersion?: string;  // 软件版本
   tokenEndpointAuthMethod?: string;  // Token端点认证方法
   tosUri?: string;  // 服务条款URL
+  trustDomainId?: string;  // 可选：DCR client 的 root 归属
 }
 
 /** OAuth 2.0 Dynamic Client Registration response (RFC 7591 §2.1) */
@@ -246,7 +263,14 @@ export interface ConsentResponse {
   website?: string;
 }
 
+export interface ConsentStatusResponse {
+  active?: boolean;
+  epoch?: number;
+  grantedAt?: string;
+}
+
 export interface CreateClientRequest {
+  accessTokenFormat?: string;  // AccessTokenFormat 访问令牌格式（写入 metadata.access_token_format）： 空/opaque = 机密客户端 opaque（默认）；jwt = 签发 JWT AT（aud=default_re...
   alias?: string;  // Alias 显示简称（可选）：前台列表优先展示，空则用 Name。
   applicationId?: string;  // ApplicationID 关联的租户应用 ID（写入 metadata.application_id）。
   clientAuthMethods?: string[];
@@ -264,11 +288,13 @@ export interface CreateClientRequest {
   redirectUris: string[];
   scopes?: string[];
   termsUrl?: string;
+  trustDomainId?: string;
   website?: string;
 }
 
 /** OAuth客户端创建结果 */
 export interface CreateClientResponse {
+  accessTokenFormat?: string;
   clientAuthMethods?: string;
   clientId?: string;
   clientSecret?: string;
@@ -382,6 +408,7 @@ export interface OAuthCallbackResponse {
 }
 
 export interface OAuthClientItem {
+  accessTokenFormat?: string;  // AccessTokenFormat 访问令牌格式（metadata.access_token_format）：空/opaque=opaque（默认），jwt=JWT AT。
   alias?: string;  // Alias 显示简称（metadata.alias）
   applicationId?: string;
   clientAuthMethods?: string;
@@ -405,6 +432,7 @@ export interface OAuthClientItem {
   status?: string;
   tenantId?: string;
   termsUrl?: string;
+  trustDomainId?: string;
   updatedAt?: string;
   website?: string;
 }
@@ -584,6 +612,7 @@ export interface TokenIntrospectionResponse {
 }
 
 export interface UpdateClientRequest {
+  accessTokenFormat?: string;
   alias?: string;
   applicationId?: string;
   clientAuthMethods?: string[];
@@ -602,6 +631,7 @@ export interface UpdateClientRequest {
   scopes?: string[];
   status?: string;
   termsUrl?: string;
+  trustDomainId?: string;
   website?: string;
 }
 
@@ -675,6 +705,11 @@ export function getAdminOauthClientsInventory(client: ApiClient): Promise<Client
 /** Portal 访问统计 */
 export function getAdminOauthClientsPortalStats(client: ApiClient): Promise<void> {
   return client.get(`/oauth/api/v1/admin/oauth/clients/portal-stats`);
+}
+
+/** 批量分配 OAuth 客户端信任域 */
+export function postAdminOauthClientsTrustDomainsBatch(client: ApiClient, data: BatchAssignClientTrustDomainsRequest): Promise<BatchAssignClientTrustDomainResult[]> {
+  return client.post(`/oauth/api/v1/admin/oauth/clients/trust-domains/batch`, data);
 }
 
 /** 删除 OAuth 客户端 */

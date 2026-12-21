@@ -162,6 +162,8 @@ export interface BindInitiateResponse {
 
 export interface CORSOriginsResponse {
   origins?: string[];
+  originsByTrustDomain?: Record<string, string[]>;
+  unmappedOrigins?: string[];
 }
 
 /** OAuth 2.0 Dynamic Client Registration request (RFC 7591 §2) */

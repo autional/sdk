@@ -1,6 +1,6 @@
 /**
  * @autional/api-verification — Auto-generated from verification-service internal/docs/docs.go
- * Generated: 2026-11-16
+ * Generated: 2026-12-22
  * DO NOT EDIT — run `python sdk/scripts/generate-api-packages.py` to regenerate
  */
 

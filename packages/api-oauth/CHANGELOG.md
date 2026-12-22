@@ -1,5 +1,13 @@
 # @autional/api-oauth
 
+## 1.0.0
+
+### Patch Changes
+
+- d81a6f7: 同步 OAuth API 生成类型：`CORSOriginsResponse` 新增 `originsByTrustDomain` 与 `unmappedOrigins`，与 oauth-service 入库的 `internal/docs/docs.go` 保持一致。
+- Updated dependencies [f7102de]
+  - @autional/core@0.5.0
+
 ## 0.6.2
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
   "name": "@autional/react-native",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "description": "Autional React Native SDK — AutionalProvider, useAutional hook, and RequireAuth guard for iOS/Android",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
@@ -35,12 +35,12 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@autional/core": ">=0.1.0",
+    "@autional/core": ">=0.5.0",
     "react": ">=18.0.0",
     "react-native": ">=0.70.0"
   },
   "dependencies": {
-    "@autional/core": ">=0.1.0"
+    "@autional/core": ">=0.5.0"
   },
   "devDependencies": {
     "@react-native-async-storage/async-storage": "^1.23.0",

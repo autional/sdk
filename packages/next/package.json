@@ -1,6 +1,6 @@
 {
   "name": "@autional/next",
-  "version": "0.4.0",
+  "version": "1.0.0",
   "description": "Autional Next.js SDK — middleware, server session, and provider for Next.js App Router",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
@@ -69,13 +69,13 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@autional/core": ">=0.3.5",
-    "@autional/react": ">=0.3.1",
+    "@autional/core": ">=0.5.0",
+    "@autional/react": ">=1.0.0",
     "next": ">=14.0.0"
   },
   "dependencies": {
-    "@autional/core": ">=0.3.5",
-    "@autional/react": ">=0.3.1"
+    "@autional/core": ">=0.5.0",
+    "@autional/react": ">=1.0.0"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",

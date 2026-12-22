@@ -1,6 +1,6 @@
 {
   "name": "@autional/miniapp",
-  "version": "0.4.2",
+  "version": "1.0.0",
   "description": "Autional WeChat Mini Program SDK — platform adapter and client bootstrap",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
@@ -32,10 +32,10 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@autional/core": ">=0.1.0"
+    "@autional/core": ">=0.5.0"
   },
   "dependencies": {
-    "@autional/core": ">=0.1.0"
+    "@autional/core": ">=0.5.0"
   },
   "devDependencies": {
     "rimraf": "^5.0.0",

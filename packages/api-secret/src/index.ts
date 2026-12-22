@@ -1,6 +1,6 @@
 /**
  * @autional/api-secret — Auto-generated from secret-service internal/docs/docs.go
- * Generated: 2026-11-18
+ * Generated: 2026-12-22
  * DO NOT EDIT — run `python sdk/scripts/generate-api-packages.py` to regenerate
  */
 

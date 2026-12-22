@@ -1,6 +1,6 @@
 {
   "name": "@autional/ai-auth",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Passwordless OAuth/OIDC login for Autional AI sites — BFF handler with HttpOnly sessions, PKCE, scope-limited JWT access tokens and consent-revocation checks.",
   "type": "module",
   "main": "./dist/index.js",

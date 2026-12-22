@@ -1,6 +1,6 @@
 {
   "name": "@autional/plugin-passkey",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "description": "Autional Passkey Plugin — WebAuthn/Passkey authentication components and hooks",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
@@ -35,12 +35,12 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@autional/core": ">=0.1.0",
+    "@autional/core": ">=0.5.0",
     "react": ">=18.0.0",
     "react-dom": ">=18.0.0"
   },
   "dependencies": {
-    "@autional/core": ">=0.1.0"
+    "@autional/core": ">=0.5.0"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",

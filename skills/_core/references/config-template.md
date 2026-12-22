@@ -28,8 +28,18 @@ export const autionalConfig = {
   issuer: '{{ISSUER}}',
   apiUrl: '{{API_URL}}',
   tenantSlug: '{TENANT_SLUG}',
+  tenantId: '{TENANT_ID}', // explicit tenantId wins in auth-config resolution
+  authorizeUrl: '{AUTHORIZE_URL}', // optional explicit override; default from discovery
+  useCookie: false,
+  tokenExpirySkew: 30,
+  dpop: false,
   syncTabs: true, // keep — cross-tab session sync (refresh/logout broadcast)
 };
+
+// Trust domains: use the issuer / appId registered for the current host.
+// Current region → {{ISSUER}} · kuaidenglu.com → https://api.kuaidenglu.com (api {{API_URL}})
+// Never reuse one client_id across domains; trial signup only on {{ISSUER}} (platform root domain).
+// Local state (tokens/PKCE/DPoP/BroadcastChannel) is isolated per issuer.
 
 // Same-origin proxy form (apiUrl on your own origin, e.g. a /bff reverse proxy)?
 // The default authorize URL only rewrites an "api." host into "auth." — any other host
@@ -82,8 +92,18 @@ export const autionalConfig = {
   issuer: '{{ISSUER}}',
   apiUrl: '{{API_URL}}',
   tenantSlug: '{TENANT_SLUG}',
+  tenantId: '{TENANT_ID}', // 显式 tenantId 在 auth-config 解析链中优先
+  authorizeUrl: '{AUTHORIZE_URL}', // 可选：显式覆盖 authorize 端点（缺省走 discovery）
+  useCookie: false,
+  tokenExpirySkew: 30,
+  dpop: false,
   syncTabs: true, // 多标签会话同步——保持默认（刷新/登出跨标签广播）
 };
+
+// 信任域：按当前 host 使用对应信任域注册的 issuer / appId。
+// 当前 region → {{ISSUER}} · kuaidenglu.com → https://api.kuaidenglu.com（api {{API_URL}}）
+// 不可跨域复用同一 client_id；试用注册仅允许 {{ISSUER}}（平台根域）。
+// 本地状态（token/PKCE/DPoP/BroadcastChannel）按 issuer 隔离。
 
 // 同源代理形态（apiUrl 指向自己的源，如 /bff 反代）？
 // 默认授权地址只把 "api." 主机改写为 "auth."——其余主机原样保留，落到 API 平面（无登录界面）。引脚 auth 平面：

@@ -16,6 +16,24 @@ export interface BindingConfig {
   platform?: AutionalPlatform;
   storagePrefix?: string;
   syncTabs?: boolean;
+  /** 租户 ID（显式配置） */
+  tenantId?: string;
+  /** 租户 slug */
+  tenantSlug?: string;
+  /** 租户域名 */
+  tenantDomain?: string;
+  /** 旧应用兼容开关（默认 false；仅无显式租户上下文时请求 /auth-config/default；下一 major 删除）
+   * std: STD-071 | Semantic Versioning 2.0.0 | 只新增可选配置字段 allowLegacyAuthConfigDefault 并透传 core
+   */
+  allowLegacyAuthConfigDefault?: boolean;
+  /** authorize 端点显式覆盖 */
+  authorizeUrl?: string;
+  /** BFF httpOnly cookie 模式 */
+  useCookie?: boolean;
+  /** 预刷新提前量（秒） */
+  tokenExpirySkew?: number;
+  /** 启用 DPoP */
+  dpop?: boolean;
 }
 
 export interface PlatformBinding {
@@ -69,6 +87,14 @@ export function createPlatformBinding(config: BindingConfig): PlatformBinding {
     platform: config.platform || browserPlatform,
     storagePrefix: config.storagePrefix,
     syncTabs: config.syncTabs,
+    tenantId: config.tenantId,
+    tenantSlug: config.tenantSlug,
+    tenantDomain: config.tenantDomain,
+    allowLegacyAuthConfigDefault: config.allowLegacyAuthConfigDefault,
+    authorizeUrl: config.authorizeUrl,
+    useCookie: config.useCookie,
+    tokenExpirySkew: config.tokenExpirySkew,
+    dpop: config.dpop,
   };
 
   const autional = new Autional(coreConfig);

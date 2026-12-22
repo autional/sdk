@@ -6,6 +6,7 @@ import { TabSync } from './sync';
 import { DpopManager } from './dpop';
 import { AutionalError, AutionalAuthError } from './errors';
 import { extractTenantSlugFromIssuer, buildPortalUrl } from './portal';
+import { deriveStoragePrefix } from './issuer-scope';
 import type { PortalName } from './portal';
 import type { AutionalPlatform } from './platform/types';
 import type { AutionalPlugin } from './plugin';
@@ -31,6 +32,17 @@ export interface AutionalConfig {
   tenantId?: string;
   /** 租户 slug（控制台门户 /<slug>/ 路由用；共享 issuer 下需显式传入） */
   tenantSlug?: string;
+  /** 租户域名（auth-config by-domain 解析链） */
+  tenantDomain?: string;
+  /**
+   * 旧应用兼容开关（默认 false；过渡一版，下一 major 删除）：
+   * 仅当为 true 且没有任何显式租户上下文（tenantId 参数 / config.tenantId / tenantSlug / tenantDomain）时，
+   * 才请求旧 `/identity/api/v1/public/auth-config/default`；显式租户上下文始终优先。
+   * std: STD-071 | Semantic Versioning 2.0.0 | 只新增可选配置字段（allowLegacyAuthConfigDefault），旧行为默认保留
+   */
+  allowLegacyAuthConfigDefault?: boolean;
+  /** authorize 端点显式覆盖（缺省由 discovery / apiUrl 推导） */
+  authorizeUrl?: string;
   /**
    * 请求前预刷新提前量（秒；默认 30，0 = 禁用）。
    * access token 剩余寿命 ≤ 该值时，业务请求前先刷新，避免 401 往返。
@@ -75,16 +87,30 @@ export class Autional {
     this.tenantId = config.tenantId || extractTenantSlugFromIssuer(config.issuer) || '';
     this.tenantSlug = config.tenantSlug || extractTenantSlugFromIssuer(config.issuer) || '';
 
-    this.tokenManager = new TokenManager(config.platform.storage, config.storagePrefix, config.useCookie);
+    // 装配路径一律启用 issuer 隔离：所有本地状态键/通道名带 issuer scope
+    // std: STD-069 | WHATWG HTML Living Standard — BroadcastChannel / Web Storage (Living Standard) | 键名按 issuer 隔离
+    const scopedPrefix = deriveStoragePrefix(config.issuer, config.storagePrefix);
+    this.tokenManager = new TokenManager(
+      config.platform.storage,
+      scopedPrefix,
+      config.useCookie,
+      { issuer: config.issuer },
+    );
     this.discovery = new Discovery(config.platform.http, config.apiUrl);
     const dpop = config.dpop
-      ? new DpopManager(config.platform.storage, config.storagePrefix)
+      ? new DpopManager(config.platform.storage, scopedPrefix)
       : undefined;
     this.authClient = new AuthClient({
       tokenManager: this.tokenManager,
       http: config.platform.http,
       baseUrl: apiUrl,
-      tenantId: this.tenantId,
+      // 仅显式 config.tenantId 作为显式 tenantId（issuer 推导值不当作 tenant ID）
+      tenantId: config.tenantId,
+      tenantSlug: this.tenantSlug || undefined,
+      tenantDomain: config.tenantDomain,
+      allowLegacyAuthConfigDefault: config.allowLegacyAuthConfigDefault,
+      authorizeUrl: config.authorizeUrl,
+      issuer: config.issuer,
       appId: config.appId,
       discovery: this.discovery,
       dpop,
@@ -116,6 +142,7 @@ export class Autional {
           this.emit('TOKEN_CHANGED');
           this.emit('USER_CHANGED');
         },
+        config.issuer,
       );
       this.tabSync.listen();
     }

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TabSync } from '../sync';
+import { issuerScope } from '../issuer-scope';
 
 class MockBroadcastChannel {
   name: string;
@@ -68,6 +69,31 @@ describe('TabSync', () => {
     sync.close();
 
     expect(MockBroadcastChannel['channels'].has('autional:sync')).toBe(false);
+  });
+
+  it('isolates BroadcastChannel name by issuer scope', () => {
+    const issuer = 'https://api.autional.cn';
+    const expected = `autional:sync:${issuerScope(issuer)}`;
+    const onLogout = vi.fn();
+    const sync = new TabSync(onLogout, vi.fn(), issuer);
+    sync.listen();
+
+    const channel = MockBroadcastChannel['channels'].get(expected);
+    expect(channel).toBeDefined();
+    expect(channel!.name).toBe(expected);
+    channel!.onmessage!({ data: { type: 'LOGOUT', timestamp: Date.now() } });
+    expect(onLogout).toHaveBeenCalledOnce();
+  });
+
+  it('different issuers get different channel names and do not cross-talk', () => {
+    const a = new TabSync(vi.fn(), vi.fn(), 'https://api.autional.cn');
+    const b = new TabSync(vi.fn(), vi.fn(), 'https://api.autional.com');
+    a.listen();
+    b.listen();
+    const names = Array.from(MockBroadcastChannel['channels'].keys());
+    expect(names).toHaveLength(2);
+    expect(new Set(names).size).toBe(2);
+    expect(names.every((n) => n.startsWith('autional:sync:'))).toBe(true);
   });
 
   it('non-browser environment — handles missing BroadcastChannel gracefully', () => {

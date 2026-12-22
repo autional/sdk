@@ -85,7 +85,7 @@ describe('Autional — cross-tab refresh broadcast', () => {
 
     const onTokenChange = vi.fn();
     const onLogout = vi.fn();
-    const observer = new TabSync(onLogout, onTokenChange);
+    const observer = new TabSync(onLogout, onTokenChange, BASE_URL);
     observer.listen();
 
     const token = await autional.getAccessToken();
@@ -105,7 +105,7 @@ describe('Autional — cross-tab refresh broadcast', () => {
 
     const onTokenChange = vi.fn();
     const onLogout = vi.fn();
-    const observer = new TabSync(onLogout, onTokenChange);
+    const observer = new TabSync(onLogout, onTokenChange, BASE_URL);
     observer.listen();
 
     const loggedOut = vi.fn();

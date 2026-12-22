@@ -5,20 +5,16 @@ import {
 import {
   Autional,
   AutionalError,
-  type AutionalConfig as CoreConfig,
   type User,
   type AuthResult,
   type LoginRequest,
   type OAuthOptions,
 } from '@autional/core';
 import { createRNPlatform } from './platform';
+import { toRNCoreConfig, type AutionalProviderConfig } from './config';
 import type { AsyncStorageLike } from './types';
 
-export interface AutionalProviderConfig {
-  appId: string;
-  authUrl: string;
-  storagePrefix?: string;
-}
+export type { AutionalProviderConfig };
 
 interface AutionalContextValue {
   autional: Autional;
@@ -43,14 +39,7 @@ interface AutionalProviderProps {
 
 export function AutionalProvider({ config, storage, children, loadingFallback }: AutionalProviderProps) {
   const [autional] = useState(() => {
-    const coreConfig: CoreConfig = {
-      appId: config.appId,
-      issuer: config.authUrl,
-      platform: createRNPlatform(storage),
-      storagePrefix: config.storagePrefix,
-      syncTabs: false,
-    };
-    return new Autional(coreConfig);
+    return new Autional(toRNCoreConfig(config, createRNPlatform(storage)));
   });
 
   const [ready, setReady] = useState(false);

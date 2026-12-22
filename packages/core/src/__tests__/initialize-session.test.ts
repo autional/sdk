@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { Autional } from '../autional';
+import { deriveStorageKey } from '../issuer-scope';
 import type { StorageAdapter } from '../platform/types';
 
 class MockStorage implements StorageAdapter {
@@ -55,7 +56,7 @@ const BASE_URL = 'https://api.example.com';
 const REFRESH_KEY = `POST ${BASE_URL}/identity/api/v1/auth/refresh`;
 const SSO_REFRESH_KEY = `POST ${BASE_URL}/oauth/api/v1/oauth/refresh`;
 const PROFILE_KEY = `GET ${BASE_URL}/identity/api/v1/auth/me`;
-const STORAGE_KEY = 'autional_tokens';
+const STORAGE_KEY = deriveStorageKey(BASE_URL, 'tokens');
 
 describe('Autional.initialize — 冷启动会话恢复与会话桥', () => {
   let disposeFns: Array<() => void> = [];
@@ -69,7 +70,7 @@ describe('Autional.initialize — 冷启动会话恢复与会话桥', () => {
   /** 冷启动模拟：存储预置裸 JSON，再新建实例 initialize() */
   function setup(responses: Record<string, unknown>, rawStore?: Record<string, unknown>) {
     const storage = new MockStorage();
-    if (rawStore) storage.setItem(STORAGE_KEY, JSON.stringify(rawStore));
+    if (rawStore) storage.setItem(STORAGE_KEY, JSON.stringify({ ...rawStore, issuer: BASE_URL }));
     const http = createMockHttp(responses);
     const autional = new Autional({
       issuer: BASE_URL,

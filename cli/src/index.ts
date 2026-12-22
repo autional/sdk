@@ -152,6 +152,7 @@ function App() {
           appId: import.meta.env.VITE_AUTIONAL_APP_ID || '${answers.appId}',
           issuer: import.meta.env.VITE_AUTIONAL_ISSUER || '${region.issuer}',
           apiUrl: import.meta.env.VITE_AUTIONAL_API_URL || '${region.apiUrl}',
+          tenantId: import.meta.env.VITE_AUTIONAL_TENANT_ID || '${answers.tenantId}',
           syncTabs: true,
         }}
       >
@@ -290,6 +291,7 @@ app.provide('autionalConfig', {
   appId: import.meta.env.VITE_AUTIONAL_APP_ID || '${answers.appId}',
   issuer: import.meta.env.VITE_AUTIONAL_ISSUER || '${region.issuer}',
   apiUrl: import.meta.env.VITE_AUTIONAL_API_URL || '${region.apiUrl}',
+  tenantId: import.meta.env.VITE_AUTIONAL_TENANT_ID || '${answers.tenantId}',
 });
 app.use(router);
 app.mount('#app');
@@ -311,13 +313,14 @@ import { ref, inject, onMounted } from 'vue';
 import { Autional, browserPlatform } from '@autional/core';
 
 /** SSO callback — must match the redirect_uri registered for your OAuth client. */
-const config = inject<{ appId: string; issuer: string; apiUrl?: string }>('autionalConfig');
+const config = inject<{ appId: string; issuer: string; apiUrl?: string; tenantId?: string }>('autionalConfig');
 if (!config) throw new Error('autionalConfig not provided');
 
 const client = new Autional({
   appId: config.appId,
   issuer: config.issuer,
   apiUrl: config.apiUrl,
+  tenantId: config.tenantId,
   platform: browserPlatform,
 });
 
@@ -352,13 +355,14 @@ import { ref, inject, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { Autional, browserPlatform } from '@autional/core';
 
-const config = inject<{ appId: string; issuer: string; apiUrl?: string }>('autionalConfig');
+const config = inject<{ appId: string; issuer: string; apiUrl?: string; tenantId?: string }>('autionalConfig');
 if (!config) throw new Error('autionalConfig not provided');
 
 const client = new Autional({
   appId: config.appId,
   issuer: config.issuer,
   apiUrl: config.apiUrl,
+  tenantId: config.tenantId,
   platform: browserPlatform,
 });
 
@@ -447,6 +451,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             appId: process.env.NEXT_PUBLIC_AUTIONAL_APP_ID || '${answers.appId}',
             issuer: process.env.NEXT_PUBLIC_AUTIONAL_ISSUER || '${region.issuer}',
             apiUrl: process.env.NEXT_PUBLIC_AUTIONAL_API_URL || '${region.apiUrl}',
+            tenantId: process.env.NEXT_PUBLIC_AUTIONAL_TENANT_ID || '${answers.tenantId}',
             syncTabs: true,
           }}
         >
@@ -779,13 +784,14 @@ export function LoginForm() {
 import { ref, inject } from 'vue';
 import { Autional, browserPlatform } from '@autional/core';
 
-const config = inject<{ appId: string; issuer: string; apiUrl?: string }>('autionalConfig');
+const config = inject<{ appId: string; issuer: string; apiUrl?: string; tenantId?: string }>('autionalConfig');
 if (!config) throw new Error('autionalConfig not provided');
 
 const client = new Autional({
   appId: config.appId,
   issuer: config.issuer,
   apiUrl: config.apiUrl,
+  tenantId: config.tenantId,
   platform: browserPlatform,
 });
 
@@ -834,6 +840,7 @@ interface Answers {
   region: RegionKey;
   services: string[];
   appId: string;
+  tenantId: string;
 }
 
 function generateEnv(answers: Answers): string {
@@ -842,6 +849,7 @@ function generateEnv(answers: Answers): string {
   const lines = [
     '# Autional — public configuration (safe to commit)',
     `${prefix}AUTIONAL_APP_ID=${answers.appId}`,
+    `${prefix}AUTIONAL_TENANT_ID=${answers.tenantId}`,
     `${prefix}AUTIONAL_ISSUER=${region.issuer}`,
     `${prefix}AUTIONAL_API_URL=${region.apiUrl}`,
   ];
@@ -965,11 +973,20 @@ async function main() {
       when: () => APP_ID_FLAG === undefined,
       validate: (v: string) => v.trim().length > 0 || 'App ID is required',
     },
+    {
+      type: 'input',
+      name: 'tenantId',
+      message: 'Tenant ID (used to resolve tenant auth-config):',
+      default: 'your-tenant-id',
+      when: () => TENANT_FLAG === undefined,
+      validate: (v: string) => v.trim().length > 0 || 'Tenant ID is required',
+    },
   ]);
 
   answers.region = (REGION_FLAG as RegionKey | undefined) ?? answers.region ?? 'com';
   answers.projectName = answers.projectName.trim();
   answers.appId = (APP_ID_FLAG ?? answers.appId ?? '').trim();
+  answers.tenantId = (TENANT_FLAG ?? answers.tenantId ?? '').trim() || 'your-tenant-id';
 
   // Guard (5.2b step 4): reject the tenant portal client before writing anything.
   const guard = await checkOAuthClient(REGION_DEFAULTS[answers.region].issuer, answers.appId, {
@@ -1221,6 +1238,7 @@ Use the returned client_id as \`${envPrefix}AUTIONAL_APP_ID\`.
 | Variable | Description | Default |
 |----------|-------------|---------|
 | \`${envPrefix}AUTIONAL_APP_ID\` | OAuth client ID | \`${answers.appId}\` |
+| \`${envPrefix}AUTIONAL_TENANT_ID\` | Tenant ID for auth-config resolution | \`${answers.tenantId}\` |
 | \`${envPrefix}AUTIONAL_ISSUER\` | Autional API origin | \`${region.issuer}\` |
 | \`${envPrefix}AUTIONAL_API_URL\` | API base URL — must include \`/bff\` | \`${region.apiUrl}\` |
 ${answers.services.map(s => `| \`${envPrefix}AUTIONAL_${s.toUpperCase()}_ENABLED\` | Enable ${s} service | \`true\` |`).join('\n')}
@@ -1263,6 +1281,7 @@ This project uses the Autional SDK for authentication and API access:
   Trust domain: ${region.label}
   Services:   ${answers.services.join(', ') || 'none'}
   App ID:     ${answers.appId}
+  Tenant ID:  ${answers.tenantId}
 `);
 }
 

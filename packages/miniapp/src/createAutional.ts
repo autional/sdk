@@ -16,9 +16,18 @@ export function createAutional(config: MiniappConfig): Autional {
   const coreConfig: AutionalConfig = {
     appId: config.appId,
     issuer: config.authUrl,
+    apiUrl: config.apiUrl,
     platform: miniappPlatform,
     storagePrefix: config.storagePrefix ?? 'autional_',
     syncTabs: false,
+    tenantId: config.tenantId,
+    tenantSlug: config.tenantSlug,
+    tenantDomain: config.tenantDomain,
+    allowLegacyAuthConfigDefault: config.allowLegacyAuthConfigDefault,
+    authorizeUrl: config.authorizeUrl,
+    useCookie: config.useCookie,
+    tokenExpirySkew: config.tokenExpirySkew,
+    dpop: config.dpop,
   };
 
   const autional = new Autional(coreConfig);

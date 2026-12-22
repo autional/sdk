@@ -236,6 +236,8 @@ export interface TenantAuthConfig {
   passkeyEnabled: boolean;
   magicLinkEnabled: boolean;
   branding: BrandingInfo | null;
+  /** auth-config 响应携带的信任域 issuer（用于与配置 issuer 校验） */
+  issuer?: string;
 }
 
 export const ERROR_CODES = {

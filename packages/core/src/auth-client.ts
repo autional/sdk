@@ -7,7 +7,7 @@ import type {
   ResetPasswordRequest, ProfileUpdate, SessionList, ReauthenticateResult,
   DeleteAccountOptions, TrialTenantResult, DeviceCodeInfo, DeviceLoginOptions,
 } from './types';
-import { AutionalAuthError } from './errors';
+import { AutionalAuthError, AutionalConfigError } from './errors';
 import { normalizeSessionAmr } from './amr';
 import type { DpopManager } from './dpop';
 import { processPasswordForTransmission } from './crypto/password-transmission';
@@ -17,6 +17,11 @@ import {
   buildAuthorizeUrl, buildEndSessionUrl, clearPkceSession, generatePkce, generateState,
   loadPkceSession, resolveAuthOrigin, resolveSsoAuthorizeUrl, savePkceSession,
 } from './pkce';
+import {
+  normalizeIssuer, issuerScope, normalizeDomainHost, TRIAL_TENANT_ALLOWED_ISSUER_HOST,
+} from './issuer-scope';
+
+type EndpointKind = 'authorize' | 'token' | 'userinfo' | 'refresh' | 'device' | 'revoke' | 'endSession';
 
 interface AuthClientConfig {
   tokenManager: TokenManager;
@@ -33,6 +38,19 @@ interface AuthClientConfig {
   discovery?: Discovery;
   /** DPoP proof（opt-in；仅作用于 oauth 服务的令牌类端点） */
   dpop?: DpopManager;
+  /** 信任域 issuer（端点/存储/auth-config 校验与隔离作用域） */
+  issuer?: string;
+  /** 租户 slug（auth-config 解析链第 3 级） */
+  tenantSlug?: string;
+  /** 租户域名（auth-config 解析链第 4 级） */
+  tenantDomain?: string;
+  /**
+   * 旧应用兼容开关（默认 false；过渡一版，下一 major 删除）：
+   * 仅当为 true 且无任何显式租户上下文时请求 `/identity/api/v1/public/auth-config/default`。
+   */
+  allowLegacyAuthConfigDefault?: boolean;
+  /** authorize 端点覆盖（优先级高于 endpoints.authorize） */
+  authorizeUrl?: string;
 }
 
 const MAX_CAPTCHA_RETRIES = 3;
@@ -50,6 +68,12 @@ export class AuthClient {
   /** 同一授权码的在飞换票（React StrictMode 等会并发触发两次回调） */
   private inflightCallback: { code: string; promise: Promise<AuthResult> } | null = null;
   readonly tenantId: string;
+  private issuer?: string;
+  private tenantSlug?: string;
+  private tenantDomain?: string;
+  private allowLegacyAuthConfigDefault: boolean;
+  private authorizeUrl?: string;
+  private endpoints?: Record<string, string>;
 
   constructor(config: AuthClientConfig) {
     this.tokenManager = config.tokenManager;
@@ -60,6 +84,52 @@ export class AuthClient {
     this.discovery = config.discovery;
     this.tenantId = config.tenantId || '';
     this.dpop = config.dpop;
+    this.issuer = config.issuer;
+    this.tenantSlug = config.tenantSlug;
+    this.tenantDomain = config.tenantDomain;
+    this.allowLegacyAuthConfigDefault = config.allowLegacyAuthConfigDefault === true;
+    this.authorizeUrl = config.authorizeUrl;
+    this.endpoints = config.endpoints;
+  }
+
+  /** PKCE 存储隔离作用域（配置了 issuer 时启用） */
+  private pkceScope(): string | undefined {
+    return this.issuer ? issuerScope(this.issuer) : undefined;
+  }
+
+  /**
+   * 统一端点解析（优先级：调用覆盖 > 显式配置 > discovery > 旧默认回落）。
+   * std: STD-061 | OAuth 2.0 Authorization Framework (RFC 6749, 2012) | 端点由 discovery 或显式配置解析，不硬编码单一路径
+   * std: STD-066 | OAuth 2.0 Device Authorization Grant (RFC 8628, 2019) | device_authorization_endpoint 可被 discovery/配置覆盖
+   * std: STD-067 | OAuth 2.0 Token Revocation (RFC 7009, 2013) | revocation_endpoint 可被 discovery/配置覆盖
+   * std: STD-068 | OAuth 2.0 Demonstrating Proof of Possession (DPoP) (RFC 9449, 2023) | proof htu 绑定最终请求 URL
+   * std: STD-064 | OpenID Connect Discovery 1.0 (2014, errata set 2) | discovery 覆盖 refresh / end_session 端点
+   */
+  private resolveEndpoint(kind: EndpointKind, override?: string): string | null {
+    if (override) return override;
+    if (kind === 'authorize' && this.authorizeUrl) return this.authorizeUrl;
+    const configured = this.endpoints?.[kind];
+    if (configured) return configured;
+
+    const d = this.discovery;
+    switch (kind) {
+      case 'authorize':
+        return d?.getAuthorizationEndpoint?.() ?? resolveSsoAuthorizeUrl(this.baseUrl);
+      case 'token':
+        return d?.getTokenEndpoint?.() ?? `${this.baseUrl}/oauth/api/v1/oauth/token`;
+      case 'userinfo':
+        return d?.getUserInfoEndpoint?.() ?? `${this.baseUrl}/oauth/api/v1/oauth/userinfo`;
+      case 'refresh':
+        return d?.getRefreshEndpoint?.() ?? `${this.baseUrl}/oauth/api/v1/oauth/refresh`;
+      case 'device':
+        return d?.getDeviceAuthorizationEndpoint?.() ?? `${this.baseUrl}/oauth/api/v1/oauth/device/authorize`;
+      case 'revoke':
+        return d?.getRevocationEndpoint?.() ?? `${this.baseUrl}/oauth/api/v1/oauth/revoke`;
+      case 'endSession':
+        return d?.getEndSessionEndpoint?.() ?? null;
+      default:
+        return null;
+    }
   }
 
   /**
@@ -71,21 +141,60 @@ export class AuthClient {
     return this.dpop.proofHeaders(method, url, accessToken);
   }
 
+  /**
+   * auth-config 解析链（tenantId 参数 → 配置 tenantId → tenantSlug → tenantDomain → 当前 hostname），
+   * 无租户上下文抛配置错误（不再走无条件默认端点）；校验响应 issuer 与配置一致。
+   * 旧应用兼容：仅当 allowLegacyAuthConfigDefault === true 且四个显式租户上下文均无时，
+   * 才请求旧 `/identity/api/v1/public/auth-config/default`（过渡一版，下一 major 删除）。
+   * std: STD-063 | OpenID Connect Core 1.0 (2014, errata set 2) | issuer 一致性校验（fail-closed）
+   * std: STD-002 | OWASP ASVS 4.0.3 | 不可信 auth-config 数据 fail-closed
+   */
   async fetchAuthConfig(tenantId?: string): Promise<TenantAuthConfig> {
-    const key = tenantId || '__default__';
+    const hostname = typeof window !== 'undefined'
+      ? normalizeDomainHost(window.location?.hostname ?? '')
+      : '';
+    const configuredDomain = normalizeDomainHost(this.tenantDomain ?? '');
+
+    let path: string | null = null;
+    if (tenantId) {
+      path = `/identity/api/v1/public/auth-config/${encodeURIComponent(tenantId)}`;
+    } else if (this.tenantId) {
+      path = `/identity/api/v1/public/auth-config/${encodeURIComponent(this.tenantId)}`;
+    } else if (this.tenantSlug) {
+      path = `/identity/api/v1/public/auth-config/by-slug/${encodeURIComponent(this.tenantSlug)}`;
+    } else if (configuredDomain) {
+      path = `/identity/api/v1/public/auth-config/by-domain/${encodeURIComponent(configuredDomain)}`;
+    } else if (this.allowLegacyAuthConfigDefault) {
+      path = '/identity/api/v1/public/auth-config/default';
+    } else if (hostname) {
+      path = `/identity/api/v1/public/auth-config/by-domain/${encodeURIComponent(hostname)}`;
+    }
+    if (!path) {
+      throw new AutionalConfigError('auth-config requires a tenant context (tenantId / tenantSlug / tenantDomain or browser hostname)');
+    }
+
+    const key = path;
     const cached = this.configCache.get(key);
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
       return cached.data;
     }
 
-    const path = tenantId
-      ? `/identity/api/v1/public/auth-config/${tenantId}`
-      : '/identity/api/v1/public/auth-config/default';
-
     const response = await this.http.request(`${this.baseUrl}${path}`);
     const json = await response.json() as Record<string, unknown>;
     const data = (json.data ?? json) as Record<string, unknown>;
     const pp = (data.password_policy ?? {}) as Record<string, unknown>;
+
+    const responseIssuer = typeof data.issuer === 'string' ? data.issuer : '';
+    // 配置了 issuer 时 fail-closed：响应 issuer 缺失/为空同样视为不匹配，且不缓存。
+    if (this.issuer && (!responseIssuer || normalizeIssuer(responseIssuer) !== normalizeIssuer(this.issuer))) {
+      throw new AutionalAuthError(
+        'ISSUER_MISMATCH',
+        responseIssuer
+          ? `auth-config issuer mismatch: expected ${this.issuer}, got ${responseIssuer}`
+          : `auth-config issuer missing: expected ${this.issuer}`,
+        400,
+      );
+    }
 
     const config: TenantAuthConfig = {
       tenantId: (data.tenant_id as string) || '',
@@ -116,6 +225,7 @@ export class AuthClient {
       passkeyEnabled: (data.passkey_enabled as boolean) || false,
       magicLinkEnabled: (data.magic_link_enabled as boolean) || false,
       branding: (data.branding ?? null) as TenantAuthConfig['branding'],
+      issuer: responseIssuer || undefined,
     };
 
     this.configCache.set(key, { data: config, at: Date.now() });
@@ -549,11 +659,12 @@ export class AuthClient {
       throw new AutionalAuthError('OAUTH_CLIENT_ID_REQUIRED', 'clientId is required — pass it in options or set appId in SDK config', 400);
     }
     const redirectUri = options.redirectUri || this.defaultRedirectUri();
-    const authorizeBase = options.authorizeUrl || resolveSsoAuthorizeUrl(this.baseUrl);
+    const authorizeBase = this.resolveEndpoint('authorize', options.authorizeUrl)
+      ?? resolveSsoAuthorizeUrl(this.baseUrl);
 
     const { verifier, challenge } = await generatePkce();
     const state = generateState();
-    savePkceSession({ verifier, state, redirectUri, clientId });
+    savePkceSession({ verifier, state, redirectUri, clientId }, this.pkceScope());
 
     const params: Record<string, string> = {
       response_type: 'code',
@@ -610,7 +721,8 @@ export class AuthClient {
   }
 
   private async exchangeOAuthCode(urlObj: URL, code: string): Promise<AuthResult> {
-    const pending = loadPkceSession();
+    const pkceScope = this.pkceScope();
+    const pending = loadPkceSession(pkceScope);
     if (!pending) {
       throw new AutionalAuthError('OAUTH_SESSION_LOST', 'PKCE session not found — loginWithOAuth must run in this tab before the callback', 400);
     }
@@ -627,7 +739,7 @@ export class AuthClient {
       code_verifier: pending.verifier,
     });
 
-    const tokenUrl = `${this.baseUrl}/oauth/api/v1/oauth/token`;
+    const tokenUrl = this.resolveEndpoint('token') as string;
     const response = await this.http.request(tokenUrl, {
       method: 'POST',
       headers: {
@@ -659,7 +771,7 @@ export class AuthClient {
       // userinfo 失败不阻断登录 — token 已到手，用户信息可稍后重试
     }
     await this.tokenManager.persist();
-    clearPkceSession();
+    clearPkceSession(pkceScope);
     return result;
   }
 
@@ -667,7 +779,7 @@ export class AuthClient {
   async fetchUserInfo(): Promise<Record<string, unknown> | null> {
     const token = this.tokenManager.getAccessToken();
     if (!token) return null;
-    const url = `${this.baseUrl}/oauth/api/v1/oauth/userinfo`;
+    const url = this.resolveEndpoint('userinfo') as string;
     const response = await this.http.request(url, {
       method: 'GET',
       headers: {
@@ -738,7 +850,7 @@ export class AuthClient {
     };
     if (clientId) params['client_id'] = clientId;
 
-    const refreshUrl = `${this.baseUrl}/oauth/api/v1/oauth/refresh`;
+    const refreshUrl = this.resolveEndpoint('refresh') as string;
     const response = await this.http.request(refreshUrl, {
       method: 'POST',
       headers: {
@@ -792,8 +904,7 @@ export class AuthClient {
     }
     if (targets.length === 0) return;
 
-    const endpoint = this.discovery?.getRevocationEndpoint()
-      ?? `${this.baseUrl}/oauth/api/v1/oauth/revoke`;
+    const endpoint = this.resolveEndpoint('revoke') as string;
     const clientId = this.tokenManager.getOAuthClientId() || this.appId;
 
     const results = await Promise.allSettled(
@@ -857,11 +968,9 @@ export class AuthClient {
         body: JSON.stringify({ refresh_token: refreshToken }),
       }).catch(() => {});
     }
-    if (typeof window !== 'undefined') window.localStorage.removeItem('autional_auth_tokens');
-
     // SSO 会话：RP-Initiated Logout 整页跳转（服务端据回流决定 302 确认页/落点）
     if (authMode === 'sso' && typeof window !== 'undefined') {
-      const endSessionEndpoint = this.discovery?.getEndSessionEndpoint();
+      const endSessionEndpoint = this.resolveEndpoint('endSession');
       if (!endSessionEndpoint) return;
       // OAuth 2.0 BCP：跳 end_session 前撤销本客户端令牌（后端黑名单 AT + 吊销 RT）。
       // 限时 1.5s —— 撤销端不可达不阻塞登出；整页导航会中止未完成请求，须在跳转前等待。
@@ -895,13 +1004,35 @@ export class AuthClient {
     return data;
   }
 
-  /** 公开注册试用租户（无需 JWT）。name 即 URL slug（门户路由 /<slug>/ 使用）。 */
+  /**
+   * 公开注册试用租户（无需 JWT）。name 即 URL slug（门户路由 /<slug>/ 使用）。
+   * std: STD-077 | 后端信任域契约（只读事实源） (service-contract v1.12.0) | 试用注册仅绑定平台根域 autional.cn
+   */
   async createTrialTenant(config: {
     name: string;
     adminEmail: string;
     adminPassword: string;
     agreementAccepted?: boolean;
   }): Promise<TrialTenantResult> {
+    // 仅允许平台根域 https://api.autional.cn；其它域/缺 issuer 直接配置错误且不发 HTTP
+    if (!this.issuer) {
+      throw new AutionalConfigError('试用注册仅允许平台根域 autional.cn：未配置 issuer');
+    }
+    let issuerHost = '';
+    let issuerProtocol = '';
+    try {
+      const parsed = new URL(this.issuer);
+      issuerHost = parsed.hostname.toLowerCase();
+      issuerProtocol = parsed.protocol.toLowerCase();
+    } catch {
+      throw new AutionalConfigError(`试用注册仅允许平台根域 autional.cn：非法 issuer ${this.issuer}`);
+    }
+    if (issuerProtocol !== 'https:' || issuerHost !== TRIAL_TENANT_ALLOWED_ISSUER_HOST) {
+      throw new AutionalConfigError(
+        `试用注册仅允许平台根域 autional.cn（当前 issuer: ${this.issuer}）`,
+      );
+    }
+
     const body: Record<string, unknown> = {
       name: config.name,
       admin_email: config.adminEmail,
@@ -994,7 +1125,7 @@ export class AuthClient {
     clientSecret: string;
     scopes?: string[];
   }): Promise<AuthResult> {
-    const response = await this.http.request(`${this.baseUrl}/oauth/api/v1/oauth/token`, {
+    const response = await this.http.request(this.resolveEndpoint('token') as string, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -1027,7 +1158,7 @@ export class AuthClient {
     const body: Record<string, string> = { client_id: clientId };
     if (options?.scope) body['scope'] = options.scope;
 
-    const response = await this.http.request(`${this.baseUrl}/oauth/api/v1/oauth/device/authorize`, {
+    const response = await this.http.request(this.resolveEndpoint('device') as string, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -1064,7 +1195,7 @@ export class AuthClient {
     const clientId = options.clientId || this.appId;
     const deadline = Date.now() + info.expiresIn * 1000;
     let interval = info.interval;
-    const tokenUrl = `${this.baseUrl}/oauth/api/v1/oauth/token`;
+    const tokenUrl = this.resolveEndpoint('token') as string;
 
     while (true) {
       if (options.signal?.aborted) {

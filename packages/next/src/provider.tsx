@@ -7,6 +7,10 @@ import {
 } from '@autional/react';
 import { seedStorage } from './seed';
 
+/**
+ * Next 配置继承 React AutionalProviderConfig，透传 tenant* / authorizeUrl / allowLegacyAuthConfigDefault 等字段。
+ * std: STD-071 | Semantic Versioning 2.0.0 | 继承并透传 allowLegacyAuthConfigDefault（除 initialToken/cookieName 外全部传给 React Provider）
+ */
 export interface AutionalNextProviderConfig extends AutionalProviderConfig {
   initialToken?: string;
   cookieName?: string;
@@ -35,7 +39,7 @@ export function AutionalProvider({ config, children, loadingFallback }: Props) {
 
     const token = initialToken ?? readCookie(cookieName);
     if (token) {
-      seedStorage(token);
+      seedStorage(token, { issuer: config.issuer });
     }
   }
 

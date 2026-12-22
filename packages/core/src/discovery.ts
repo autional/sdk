@@ -1,4 +1,5 @@
 import type { HttpAdapter } from './platform/types';
+import { normalizeIssuer } from './issuer-scope';
 
 interface OIDCDiscoveryMetadata {
   issuer: string;
@@ -11,6 +12,8 @@ interface OIDCDiscoveryMetadata {
   revocation_endpoint?: string;
   /** RFC 8628 设备授权端点 */
   device_authorization_endpoint?: string;
+  /** Autional 扩展：SSO 刷新端点 */
+  refresh_endpoint?: string;
   scopes_supported?: string[];
   response_types_supported: string[];
   grant_types_supported?: string[];
@@ -35,6 +38,11 @@ export class Discovery {
       .replace(/\/$/, '');
   }
 
+  /**
+   * std: STD-064 | OpenID Connect Discovery 1.0 (2014, errata set 2) | metadata.issuer 必须等于配置 issuer（fail-closed）
+   * std: STD-063 | OpenID Connect Core 1.0 (2014, errata set 2) | discovery metadata.issuer 必须等于配置 issuer
+   * std: STD-002 | OWASP ASVS 4.0.3 | 不可信 discovery 数据 fail-closed
+   */
   async discover(issuer: string): Promise<OIDCDiscoveryMetadata> {
     if (this.metadata) return this.metadata;
 
@@ -55,6 +63,10 @@ export class Discovery {
       throw new Error('OIDC Discovery response missing required fields (issuer, authorization_endpoint, token_endpoint)');
     }
 
+    if (normalizeIssuer(metadata.issuer) !== normalizeIssuer(issuer)) {
+      throw new Error(`OIDC Discovery issuer mismatch: expected ${issuer}, got ${metadata.issuer}`);
+    }
+
     this.metadata = metadata;
     return metadata;
   }
@@ -65,6 +77,14 @@ export class Discovery {
 
   getTokenEndpoint(): string | null {
     return this.metadata?.token_endpoint ?? null;
+  }
+
+  getUserInfoEndpoint(): string | null {
+    return this.metadata?.userinfo_endpoint ?? null;
+  }
+
+  getRefreshEndpoint(): string | null {
+    return this.metadata?.refresh_endpoint ?? null;
   }
 
   getEndSessionEndpoint(): string | null {

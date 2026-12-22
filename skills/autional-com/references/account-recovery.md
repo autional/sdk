@@ -1,4 +1,4 @@
-<!-- generated: core@1229279235b2 · region: com · lang: en — do not edit directly -->
+<!-- generated: core@362ede00dd0d · region: com · lang: en — do not edit directly -->
 
 # Identifier and account recovery
 

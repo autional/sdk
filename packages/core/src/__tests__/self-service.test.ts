@@ -42,7 +42,7 @@ function createToken(expInSeconds = 900): string {
 
 const BASE_URL = 'https://api.example.com';
 
-const AUTH_CONFIG_KEY = `GET ${BASE_URL}/identity/api/v1/public/auth-config/default`;
+const AUTH_CONFIG_KEY = `GET ${BASE_URL}/identity/api/v1/public/auth-config/t1`;
 const FORGOT_KEY = `POST ${BASE_URL}/identity/api/v1/auth/forgot-password`;
 const RESET_KEY = `POST ${BASE_URL}/identity/api/v1/auth/reset-password`;
 const SEND_VE_KEY = `POST ${BASE_URL}/identity/api/v1/auth/send-verification-email`;
@@ -81,6 +81,7 @@ describe('AuthClient self-service (B2C)', () => {
       tokenManager,
       http: mockHttp,
       baseUrl: BASE_URL,
+      tenantId: 't1',
       appId: options?.appId ?? 'app-1',
       discovery: options?.discovery,
     });
@@ -298,6 +299,7 @@ describe('AuthClient revokeTokens (RFC 7009)', () => {
       tokenManager,
       http: mockHttp,
       baseUrl: BASE_URL,
+      tenantId: 't1',
       appId: options?.appId ?? 'app-1',
       discovery: options?.discovery,
     });

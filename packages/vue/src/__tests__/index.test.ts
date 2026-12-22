@@ -45,6 +45,7 @@ vi.mock('@autional/core', () => {
   };
 });
 
+import { Autional as MockAutional } from '@autional/core';
 import { createAutional, getAutional } from '../createAutional';
 import { useAutional } from '../useAutional';
 import { autionalGuard } from '../guard';
@@ -66,6 +67,33 @@ describe('createAutional', () => {
     expect(mockApp.provide).toHaveBeenCalled();
     const [key, instance] = mockApp.provide.mock.calls[0];
     expect(instance).toBeDefined();
+  });
+
+  it('forwards explicit trust-domain config fields to core', () => {
+    (MockAutional as any).mockClear();
+    createAutional({
+      appId: 'test',
+      issuer: 'https://api.autional.cn',
+      tenantId: 't1',
+      tenantSlug: 's1',
+      tenantDomain: 'app.example.cn',
+      allowLegacyAuthConfigDefault: true,
+      authorizeUrl: 'https://auth.example.cn/oauth/api/v1/oauth/authorize',
+      useCookie: true,
+      tokenExpirySkew: 45,
+      dpop: true,
+    });
+    const passed = (MockAutional as any).mock.calls[0][0];
+    expect(passed).toMatchObject({
+      tenantId: 't1',
+      tenantSlug: 's1',
+      tenantDomain: 'app.example.cn',
+      allowLegacyAuthConfigDefault: true,
+      authorizeUrl: 'https://auth.example.cn/oauth/api/v1/oauth/authorize',
+      useCookie: true,
+      tokenExpirySkew: 45,
+      dpop: true,
+    });
   });
 });
 

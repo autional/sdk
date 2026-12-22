@@ -24,6 +24,15 @@ export interface PkceSession {
 
 const PKCE_STORAGE_KEY = 'autional_pkce';
 const VERIFIER_BYTES = 32;
+
+/**
+ * 有 scope 时按 issuer 作用域隔离 PKCE 键。
+ * std: STD-065 | Proof Key for Code Exchange (PKCE) (RFC 7636, 2015) | S256 verifier/state 标签页级保存并按 issuer 作用域隔离
+ * std: STD-062 | OAuth 2.0 Security Best Current Practice (RFC 9700, 2025) | 公开客户端使用 PKCE(S256)；精确 redirect_uri
+ */
+function pkceStorageKey(scope?: string): string {
+  return scope ? `${PKCE_STORAGE_KEY}_${scope}` : PKCE_STORAGE_KEY;
+}
 const STATE_BYTES = 16;
 
 export function base64UrlEncode(bytes: Uint8Array): string {
@@ -52,20 +61,20 @@ export function generateState(): string {
   return base64UrlEncode(randomBytes(STATE_BYTES));
 }
 
-export function savePkceSession(session: PkceSession): void {
+export function savePkceSession(session: PkceSession, scope?: string): void {
   try {
     if (typeof window !== 'undefined' && window.sessionStorage) {
-      window.sessionStorage.setItem(PKCE_STORAGE_KEY, JSON.stringify(session));
+      window.sessionStorage.setItem(pkceStorageKey(scope), JSON.stringify(session));
     }
   } catch {
     // 隐私模式等存储不可用 — 回调时会以 OAUTH_SESSION_LOST 明确报错
   }
 }
 
-export function loadPkceSession(): PkceSession | null {
+export function loadPkceSession(scope?: string): PkceSession | null {
   try {
     if (typeof window === 'undefined' || !window.sessionStorage) return null;
-    const raw = window.sessionStorage.getItem(PKCE_STORAGE_KEY);
+    const raw = window.sessionStorage.getItem(pkceStorageKey(scope));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as PkceSession;
     if (!parsed.verifier || !parsed.state || !parsed.clientId) return null;
@@ -75,10 +84,10 @@ export function loadPkceSession(): PkceSession | null {
   }
 }
 
-export function clearPkceSession(): void {
+export function clearPkceSession(scope?: string): void {
   try {
     if (typeof window !== 'undefined' && window.sessionStorage) {
-      window.sessionStorage.removeItem(PKCE_STORAGE_KEY);
+      window.sessionStorage.removeItem(pkceStorageKey(scope));
     }
   } catch {
     // ignore

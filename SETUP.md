@@ -48,3 +48,17 @@
 | **Status** | `https://status.autional.com` | `https://status.autional.cn` | 所有人 | 服务健康状态公开页 |
 
 > **登录流程**: SDK 通过 `{issuer}/.well-known/openid-configuration` 发现认证端点；登录成功后 tenantId 自动关联并持久化（issuer 取对应 region 的 API 地址，如 `https://api.autional.com` / `https://api.autional.cn`）。
+
+## 三域选择（按 host 选对应配置）
+
+| 域 | issuer | auth_host | cookie 域 | passkey | 试用注册 |
+|---|---|---|---|---|---|
+| autional.cn | `https://api.autional.cn` | `auth.autional.cn` | `.autional.cn` | 开 | 允许 |
+| autional.com | `https://api.autional.com` | `auth.autional.com` | `.autional.com` | 关 | 拒绝 |
+| kuaidenglu.com | `https://api.kuaidenglu.com` | `auth.kuaidenglu.com` | `.kuaidenglu.com` | 关 | 拒绝 |
+
+- 同一套代码在不同 host 下必须使用该信任域注册的 `appId`（OAuth client 同域强校验，`.cn` / `.com` 不可复用同一 `client_id`）。
+- 例（kuaidenglu.com）：`issuer: 'https://api.kuaidenglu.com'`、`apiUrl: 'https://api.kuaidenglu.com/bff'`、
+  `authorizeUrl: 'https://auth.kuaidenglu.com/oauth/api/v1/oauth/authorize'`、`tenantDomain: '<租户域名>'`。
+- `createTrialTenant` 仅允许 `https://api.autional.cn`；其它域直接抛 `AutionalConfigError`（不发 HTTP）。
+- 完整三域矩阵与配置字段见 `README.md` / `README.zh.md` 及 `skills/TRUST-DOMAINS.md`。

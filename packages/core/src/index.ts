@@ -1,3 +1,4 @@
+// std: STD-071 | Semantic Versioning 2.0.0 | 只新增可选配置字段/方法，不删除既有公开 API
 export { Autional } from './autional';
 export type { AutionalConfig } from './autional';
 export { createPlatformBinding } from './binding';
@@ -13,6 +14,14 @@ export type { AutionalPlugin } from './plugin';
 export { browserPlatform, sessionStoragePlatform, memoryPlatform } from './platform';
 export type { AutionalPlatform, StorageAdapter, HttpAdapter, CryptoAdapter } from './platform';
 export { extractTenantSlugFromIssuer, buildPortalUrl } from './portal';
+export {
+  normalizeIssuer,
+  issuerScope,
+  deriveStoragePrefix,
+  deriveStorageKey,
+  normalizeDomainHost,
+  TRIAL_TENANT_ALLOWED_ISSUER_HOST,
+} from './issuer-scope';
 export type { PortalName } from './portal';
 export { normalizeAmr, normalizeAmrOptional, normalizeSessionAmr } from './amr';
 export type { AmrClaim } from './amr';

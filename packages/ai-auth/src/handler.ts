@@ -75,12 +75,62 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim() !== '';
 }
 
+/**
+ * 保留测试 TLD（RFC 6761 (2013) 特殊用途域名：.test/.example/.invalid/.localhost；
+ * RFC 2606 (1999, BCP 32) 保留示例域 example.com/net/org；.local 作为 RFC 6762 (2012) mDNS 保留名一并按夹具处理）。
+ * 注意：仅同一保留 TLD 或同一示例根域内互通，不同保留 TLD 之间不放行。
+ */
+const TEST_TLDS = new Set(['test', 'local', 'localhost', 'example', 'invalid']);
+
+function hostLabels(hostname: string): string[] {
+  return hostname.toLowerCase().replace(/\.+$/u, '').split('.').filter(Boolean);
+}
+
+/**
+ * resource 与 issuer 必须共享根域（注册域）：
+ * - hostname 完全相同 → 通过；
+ * - 真实域：取末两段（项目内部 eTLD+1 启发式）比较；
+ * - 保留测试 TLD：双方须为同一保留 TLD（如 api.test ↔ www.test 通过，api.test ↔ app.local 拒绝）；
+ * - RFC 2606 示例根域：双方须共享同一示例根域（如 example.com ↔ www.example.com 通过）；
+ *   api.test ↔ app.example.com 因根域不同而拒绝。
+ *
+ * std: STD-063 | OpenID Connect Core 1.0 (2014, errata set 2) | issuer/resource 同信任域配置校验
+ * std: STD-070 | OWASP Top 10 (2021, A07) | 2021 A07：防止配置错误导致令牌发往错误信任域
+ * std: STD-078 | eTLD+1 根域一致性校验（resource ↔ issuer） (项目内部 eTLD+1 启发式, 2026-12-22) | 真实域按末两段比较，保留测试 TLD 仅同 TLD/同示例根域通过
+ * std: STD-079 | RFC 6761 Special-Use Domain Names (2013) | .test/.example/.invalid/.localhost 仅同保留 TLD 内比较
+ * std: STD-080 | RFC 2606 Reserved Top Level DNS Names (1999, BCP 32) | example.com/net/org 示例根域规则
+ */
+function assertResourceSharesRegistrableDomain(issuerUrl: string, resourceUrl: string): void {
+  let issuerHost: string;
+  let resourceHost: string;
+  try {
+    issuerHost = new URL(issuerUrl).hostname;
+    resourceHost = new URL(resourceUrl).hostname;
+  } catch {
+    throw new Error('ai-auth: issuer and resource must be valid URLs');
+  }
+  if (issuerHost.toLowerCase() === resourceHost.toLowerCase()) return;
+  const issuerLabels = hostLabels(issuerHost);
+  const resourceLabels = hostLabels(resourceHost);
+  const issuerTld = issuerLabels[issuerLabels.length - 1] ?? '';
+  const resourceTld = resourceLabels[resourceLabels.length - 1] ?? '';
+  const bothTestTld = TEST_TLDS.has(issuerTld) && TEST_TLDS.has(resourceTld);
+  const issuerRoot = bothTestTld ? issuerTld : issuerLabels.slice(-2).join('.');
+  const resourceRoot = bothTestTld ? resourceTld : resourceLabels.slice(-2).join('.');
+  if (!issuerRoot || !resourceRoot || issuerRoot !== resourceRoot) {
+    throw new Error(
+      `ai-auth: resource must share a registrable domain with issuer (issuer=${issuerHost}, resource=${resourceHost})`,
+    );
+  }
+}
+
 function normalizeConfig(config: AiAuthConfig): NormalizedConfig {
   if (!isNonEmptyString(config.issuer)) throw new Error('ai-auth: issuer is required');
   if (!isNonEmptyString(config.clientId)) throw new Error('ai-auth: clientId is required');
   if (!isNonEmptyString(config.clientSecret)) throw new Error('ai-auth: clientSecret is required');
   if (!isNonEmptyString(config.redirectUri)) throw new Error('ai-auth: redirectUri is required');
   if (!isNonEmptyString(config.resource)) throw new Error('ai-auth: resource is required');
+  assertResourceSharesRegistrableDomain(config.issuer, config.resource);
   if (!isNonEmptyString(config.sessionSecret) || config.sessionSecret.length < 32) {
     throw new Error('ai-auth: sessionSecret must be at least 32 characters');
   }

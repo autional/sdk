@@ -114,6 +114,53 @@ describe('Discovery', () => {
     expect(discovery.getJWKSUri()).toBe('https://auth.example.com/oauth/jwks');
   });
 
+  it('should throw OIDC Discovery issuer mismatch and not cache on mismatch', async () => {
+    const mockHttp = new MockHttp();
+    mockHttp.responses.set(WELL_KNOWN_URL, {
+      ...VALID_METADATA,
+      issuer: 'https://auth.other.example',
+    });
+
+    const discovery = new Discovery(mockHttp);
+    await expect(discovery.discover(ISSUER)).rejects.toThrow('OIDC Discovery issuer mismatch');
+    expect(discovery.getMetadata()).toBeNull();
+    expect(mockHttp.calls).toBe(1);
+  });
+
+  it('should accept issuer that differs only by trailing slash/case', async () => {
+    const mockHttp = new MockHttp();
+    mockHttp.responses.set(WELL_KNOWN_URL, {
+      ...VALID_METADATA,
+      issuer: 'HTTPS://AUTH.EXAMPLE.COM/',
+    });
+
+    const discovery = new Discovery(mockHttp);
+    const metadata = await discovery.discover(ISSUER);
+    expect(metadata.issuer).toBe('HTTPS://AUTH.EXAMPLE.COM/');
+  });
+
+  it('should report missing required fields before issuer mismatch', async () => {
+    const mockHttp = new MockHttp();
+    mockHttp.responses.set(WELL_KNOWN_URL, { issuer: 'https://auth.other.example' });
+
+    const discovery = new Discovery(mockHttp);
+    await expect(discovery.discover(ISSUER)).rejects.toThrow(
+      'OIDC Discovery response missing required fields',
+    );
+  });
+
+  it('should expose refresh_endpoint when present in metadata', async () => {
+    const mockHttp = new MockHttp();
+    mockHttp.responses.set(WELL_KNOWN_URL, {
+      ...VALID_METADATA,
+      refresh_endpoint: 'https://auth.example.com/oauth/refresh',
+    });
+
+    const discovery = new Discovery(mockHttp);
+    await discovery.discover(ISSUER);
+    expect(discovery.getRefreshEndpoint()).toBe('https://auth.example.com/oauth/refresh');
+  });
+
   it('should call discover only once when cached', async () => {
     const mockHttp = new MockHttp();
     mockHttp.responses.set(WELL_KNOWN_URL, VALID_METADATA);

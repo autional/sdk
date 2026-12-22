@@ -155,6 +155,8 @@ vi.mock('@autional/core', () => ({
 }));
 
 // eslint-disable-next-line import/first
+import { Autional as MockAutional } from '@autional/core';
+// eslint-disable-next-line import/first
 import { AutionalProvider, useAutional, RequireAuth } from '../index';
 
 // ---- helpers ----
@@ -221,6 +223,40 @@ describe('AutionalProvider', () => {
       expect(screen.getByTestId('child')).toBeInTheDocument();
     });
     expect(screen.queryByTestId('loader')).toBeNull();
+  });
+
+  // 9 — AC2.8 适配器透传
+  it('forwards explicit trust-domain config fields to core', async () => {
+    (MockAutional as any).mockClear();
+    render(
+      <AutionalProvider
+        config={{
+          ...baseConfig,
+          tenantId: 't1',
+          tenantSlug: 's1',
+          tenantDomain: 'app.example.cn',
+          allowLegacyAuthConfigDefault: true,
+          authorizeUrl: 'https://auth.example.cn/oauth/api/v1/oauth/authorize',
+          useCookie: true,
+          tokenExpirySkew: 45,
+          dpop: true,
+        }}
+      >
+        <div data-testid="child">Hello</div>
+      </AutionalProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('child')).toBeInTheDocument());
+    const passed = (MockAutional as any).mock.calls[0][0];
+    expect(passed).toMatchObject({
+      tenantId: 't1',
+      tenantSlug: 's1',
+      tenantDomain: 'app.example.cn',
+      allowLegacyAuthConfigDefault: true,
+      authorizeUrl: 'https://auth.example.cn/oauth/api/v1/oauth/authorize',
+      useCookie: true,
+      tokenExpirySkew: 45,
+      dpop: true,
+    });
   });
 
   // 8

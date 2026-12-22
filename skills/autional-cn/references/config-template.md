@@ -1,4 +1,4 @@
-<!-- generated: core@1229279235b2 · region: cn · lang: zh — do not edit directly -->
+<!-- generated: core@362ede00dd0d · region: cn · lang: zh — do not edit directly -->
 
 # 配置模板参考
 
@@ -21,8 +21,18 @@ export const autionalConfig = {
   issuer: 'https://api.autional.cn',
   apiUrl: 'https://api.autional.cn/bff',
   tenantSlug: '{TENANT_SLUG}',
+  tenantId: '{TENANT_ID}', // 显式 tenantId 在 auth-config 解析链中优先
+  authorizeUrl: '{AUTHORIZE_URL}', // 可选：显式覆盖 authorize 端点（缺省走 discovery）
+  useCookie: false,
+  tokenExpirySkew: 30,
+  dpop: false,
   syncTabs: true, // 多标签会话同步——保持默认（刷新/登出跨标签广播）
 };
+
+// 信任域：按当前 host 使用对应信任域注册的 issuer / appId。
+// 当前 region → https://api.autional.cn · kuaidenglu.com → https://api.kuaidenglu.com（api https://api.autional.cn/bff）
+// 不可跨域复用同一 client_id；试用注册仅允许 https://api.autional.cn（平台根域）。
+// 本地状态（token/PKCE/DPoP/BroadcastChannel）按 issuer 隔离。
 
 // 同源代理形态（apiUrl 指向自己的源，如 /bff 反代）？
 // 默认授权地址只把 "api." 主机改写为 "auth."——其余主机原样保留，落到 API 平面（无登录界面）。引脚 auth 平面：

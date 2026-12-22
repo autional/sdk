@@ -1,4 +1,4 @@
-<!-- generated: core@1229279235b2 · region: com · lang: en — do not edit directly -->
+<!-- generated: core@362ede00dd0d · region: com · lang: en — do not edit directly -->
 
 # Configuration Templates
 
@@ -21,8 +21,18 @@ export const autionalConfig = {
   issuer: 'https://api.autional.com',
   apiUrl: 'https://api.autional.com/bff',
   tenantSlug: '{TENANT_SLUG}',
+  tenantId: '{TENANT_ID}', // explicit tenantId wins in auth-config resolution
+  authorizeUrl: '{AUTHORIZE_URL}', // optional explicit override; default from discovery
+  useCookie: false,
+  tokenExpirySkew: 30,
+  dpop: false,
   syncTabs: true, // keep — cross-tab session sync (refresh/logout broadcast)
 };
+
+// Trust domains: use the issuer / appId registered for the current host.
+// Current region → https://api.autional.com · kuaidenglu.com → https://api.kuaidenglu.com (api https://api.autional.com/bff)
+// Never reuse one client_id across domains; trial signup only on https://api.autional.com (platform root domain).
+// Local state (tokens/PKCE/DPoP/BroadcastChannel) is isolated per issuer.
 
 // Same-origin proxy form (apiUrl on your own origin, e.g. a /bff reverse proxy)?
 // The default authorize URL only rewrites an "api." host into "auth." — any other host

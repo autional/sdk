@@ -1,3 +1,4 @@
+// std: STD-012 | 测试与证据约定（lite 管线） (2026-12-20) | 每项 AC 有可判定测试；不得删弱既有断言
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { TokenManager } from '../token-manager';
 import { AuthClient } from '../auth-client';
@@ -73,7 +74,7 @@ async function sha256Hex(input: string): Promise<string> {
 
 const BASE_URL = 'https://api.example.com';
 
-const AUTH_CONFIG_KEY = `GET ${BASE_URL}/identity/api/v1/public/auth-config/default`;
+const AUTH_CONFIG_KEY = `GET ${BASE_URL}/identity/api/v1/public/auth-config/t1`;
 const AUTH_CONFIG_TENANT_KEY = `GET ${BASE_URL}/identity/api/v1/public/auth-config/t1`;
 const LOGIN_KEY = `POST ${BASE_URL}/identity/api/v1/auth/login`;
 const REGISTER_KEY = `POST ${BASE_URL}/identity/api/v1/auth/register`;
@@ -122,7 +123,7 @@ describe('AuthClient', () => {
   let mockHttp: ReturnType<typeof createMockHttp>;
   let client: AuthClient;
 
-  function setupClient(responses: Record<string, unknown>, options?: { tenantId?: string; appId?: string; discovery?: Discovery }) {
+  function setupClient(responses: Record<string, unknown>, options?: { tenantId?: string; appId?: string; discovery?: Discovery; issuer?: string }) {
     mockHttp = createMockHttp(responses);
     storage = new MockStorage();
     tokenManager = new TokenManager(storage);
@@ -130,9 +131,10 @@ describe('AuthClient', () => {
       tokenManager,
       http: mockHttp,
       baseUrl: BASE_URL,
-      tenantId: options?.tenantId,
+      tenantId: options?.tenantId ?? 't1',
       appId: options?.appId,
       discovery: options?.discovery,
+      issuer: options?.issuer,
     });
   }
 
@@ -295,8 +297,13 @@ describe('AuthClient', () => {
       expect(tokenManager.getAccessToken()).toBeNull();
       expect(tokenManager.getRefreshToken()).toBeNull();
       expect(tokenManager.getIdToken()).toBeNull();
-      // SSO 会话不走 identity logout 端点
-      expect(mockHttp.getRequests()).toHaveLength(0);
+      // SSO 会话不走 identity logout 端点；仅允许向 RFC 7009 revoke 端点限时撤销
+      // std: STD-067 | OAuth 2.0 Token Revocation (RFC 7009, 2013) | SSO logout 前限时撤销保持
+      const ssoLogoutRequests = mockHttp.getRequests();
+      expect(ssoLogoutRequests.length).toBeGreaterThan(0);
+      expect(
+        ssoLogoutRequests.every((r) => r.url === `${BASE_URL}/oauth/api/v1/oauth/revoke`),
+      ).toBe(true);
     });
 
     it('SSO 会话: 过期 id_token_hint 省略（服务端拒绝过期 hint，400）', async () => {
@@ -528,7 +535,7 @@ describe('AuthClient', () => {
 
       storage = new MockStorage();
       tokenManager = new TokenManager(storage);
-      client = new AuthClient({ tokenManager, http: trackingHttp, baseUrl: BASE_URL });
+      client = new AuthClient({ tokenManager, http: trackingHttp, baseUrl: BASE_URL, tenantId: 't1' });
 
       await client.fetchAuthConfig();
       expect(callCount).toBe(1);
@@ -550,7 +557,7 @@ describe('AuthClient', () => {
 
       storage = new MockStorage();
       tokenManager = new TokenManager(storage);
-      client = new AuthClient({ tokenManager, http: trackingHttp, baseUrl: BASE_URL });
+      client = new AuthClient({ tokenManager, http: trackingHttp, baseUrl: BASE_URL, tenantId: 't1' });
 
       await client.fetchAuthConfig();
       expect(callCount).toBe(1);
@@ -986,7 +993,7 @@ describe('AuthClient', () => {
         [TRIAL_TENANT_KEY]: {
           data: { id: '01J8ZQ8Q5F0K6S7V9W2X3Y4Z5B', name: 'acme', status: 'active' },
         },
-      });
+      }, { issuer: 'https://api.autional.cn' });
 
       const result = await client.createTrialTenant({
         name: 'acme',
@@ -1018,7 +1025,7 @@ describe('AuthClient', () => {
     it('honours agreementAccepted: false instead of always sending true', async () => {
       setupClient({
         [TRIAL_TENANT_KEY]: { data: { id: 't-1', name: 'acme', status: 'active' } },
-      });
+      }, { issuer: 'https://api.autional.cn' });
 
       await client.createTrialTenant({
         name: 'acme',
@@ -1034,7 +1041,7 @@ describe('AuthClient', () => {
     it('surfaces the gateway 401 (40000502) as AutionalAuthError', async () => {
       setupClient({
         [TRIAL_TENANT_KEY]: { code: 40000502, message: 'unauthorized', __status: 401 },
-      });
+      }, { issuer: 'https://api.autional.cn' });
 
       await expect(
         client.createTrialTenant({ name: 'acme', adminEmail: 'a@b.c', adminPassword: 'S3cure-pass' }),

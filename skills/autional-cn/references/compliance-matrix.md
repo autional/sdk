@@ -1,4 +1,4 @@
-<!-- generated: core@1229279235b2 · region: cn · lang: zh — do not edit directly -->
+<!-- generated: core@362ede00dd0d · region: cn · lang: zh — do not edit directly -->
 
 # Autional 合规对照表
 

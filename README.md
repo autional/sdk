@@ -59,14 +59,25 @@ cp examples/vue-autional.ts src/autional.ts
 cp examples/next-autional.ts src/autional.ts
 ```
 
-**3. Edit 2 fields in `src/autional.ts`:**
+**3. Edit 3 fields in `src/autional.ts`:**
 
 ```ts
 export const autionalConfig = {
   appId: 'YOUR_APP_ID',               // ← your Autional console App ID
   issuer: 'https://auth.example.com',  // ← your Autional server URL
+  tenantId: 'YOUR_TENANT_ID',          // ← your tenant ID (auth-config resolution; or tenantSlug / tenantDomain)
 };
 ```
+
+> **Tenant resolution**: `fetchAuthConfig` resolves tenant config by
+> `tenantId` → `tenantSlug` → `tenantDomain` / current hostname, and no longer always requests `default`.
+> If you do not have a `tenantId`, use `tenantSlug` or `tenantDomain` instead.
+>
+> **Legacy migration (temporary opt-in)**: old apps that never configured any tenant context can set
+> `allowLegacyAuthConfigDefault: true` to request the legacy `/identity/api/v1/public/auth-config/default`.
+> Explicit tenant context (`tenantId` argument, `config.tenantId`, `tenantSlug`, `tenantDomain`) always wins.
+> The switch defaults to `false` and will be removed in the next major release — migrate to an explicit
+> `tenantId` / `tenantSlug` / `tenantDomain` before upgrading.
 
 **4. Use it — same import path, any framework:**
 
@@ -79,7 +90,7 @@ const { user, isLoading, login, logout } = useAutional();
 
 export default function Layout({ children }) {
   return (
-    <AutionalProvider config={{ appId: 'app_xxx', issuer: 'https://auth.example.com' }}>
+    <AutionalProvider config={{ appId: 'app_xxx', issuer: 'https://auth.example.com', tenantId: 'YOUR_TENANT_ID' }}>
       {children}
     </AutionalProvider>
 ---
@@ -106,12 +117,42 @@ Pass a config object to the framework provider or `createAutional`:
 ```ts
 interface AutionalConfig {
   appId: string;               // Your Autional application ID (required)
-  issuer: string;              // Autional server origin, e.g. "https://auth.example.com" (required)
+  issuer: string;              // Trust-domain issuer, e.g. "https://api.autional.cn" (required)
   apiUrl?: string;             // API base URL if different from issuer
-  storagePrefix?: string;      // localStorage key prefix (default: "autional_")
+  authorizeUrl?: string;       // Explicit authorize endpoint override (default: discovery)
+  tenantId?: string;           // Explicit tenant ID (wins in auth-config resolution)
+  tenantSlug?: string;         // Tenant slug (auth-config by-slug fallback)
+  tenantDomain?: string;       // Tenant domain (auth-config by-domain fallback)
+  allowLegacyAuthConfigDefault?: boolean; // Temporary opt-in (default false; removed next major): request legacy /auth-config/default only when no explicit tenant context
+  useCookie?: boolean;         // BFF httpOnly cookie mode (tokens not persisted in localStorage)
+  tokenExpirySkew?: number;    // Pre-refresh lead time in seconds (default: 30)
+  dpop?: boolean;              // Enable DPoP (RFC 9449)
+  storagePrefix?: string;      // localStorage key prefix (default: "autional_"); issuer scope is appended
   syncTabs?: boolean;          // Sync auth state across browser tabs (default: true)
 }
 ```
+
+Auth endpoints (authorize / token / userinfo / refresh / device / revoke / end_session) are
+resolved as: call override → explicit config → OIDC discovery → legacy default path.
+Local state (tokens / PKCE / DPoP / BroadcastChannel / Next seed) is namespaced per issuer;
+the legacy `autional_tokens` key is migrated once only when its `iss` matches.
+`fetchAuthConfig` also validates the response `issuer`: when `issuer` is configured, a mismatched
+**or missing** `issuer` in the auth-config response fails closed with `AutionalAuthError('ISSUER_MISMATCH')`
+and is not cached.
+
+### Trust-domain matrix
+
+| Domain | issuer | api (apiUrl / bff) | auth_host | cookie_domain | passkey | trial signup |
+|---|---|---|---|---|---|---|
+| autional.cn | `https://api.autional.cn` | `https://api.autional.cn/bff` | `auth.autional.cn` | `.autional.cn` | on (own-rp, rp_id=`autional.cn`) | allowed |
+| autional.com | `https://api.autional.com` | `https://api.autional.com/bff` | `auth.autional.com` | `.autional.com` | off (disabled) | rejected (`AutionalConfigError`) |
+| kuaidenglu.com | `https://api.kuaidenglu.com` | `https://api.kuaidenglu.com/bff` | `auth.kuaidenglu.com` | `.kuaidenglu.com` | off (deferred-multi-rp / false) | rejected (`AutionalConfigError`) |
+
+**Map `appId` per host.** The same code served on different hosts must use the `client_id`
+registered in that trust domain — OAuth clients are strictly bound to their own domain, so
+`.cn` and `.com` **must not reuse the same `client_id`**. `createTrialTenant` only works on the
+platform root domain (`https://api.autional.cn`); other issuers fail fast before any HTTP call.
+See [`skills/TRUST-DOMAINS.md`](skills/TRUST-DOMAINS.md) for the full matrix and common pitfalls.
 
 ### CAPTCHA Support
 
@@ -225,8 +266,8 @@ Copy-and-paste integration templates for each framework are available in
 | `vue-autional.ts` | Vue 3 with createAutional plugin + composable |
 | `next-autional.ts` | Next.js App Router with middleware + provider |
 
-Each template contains the minimum code needed — replace `appId` and `issuer` with your
-values to start.
+Each template contains the minimum code needed — replace `appId`, `issuer`, and `tenantId`
+with your values to start.
 
 ---
 

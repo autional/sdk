@@ -388,7 +388,7 @@ export interface CreateDepartmentRequest {
 /** 创建新租户请求参数 */
 export interface CreateTenantRequest {
   displayName: string;  // 显示名称
-  domain?: string;  // 域名
+  domain: string;  // 域名（必填；std: STD-074 | Autional SDK 生成物一致性门禁 (sdk HEAD d81a6f7) | docs.go required 缺 domain，最小手改）
   name: string;  // 租户名称
   ownerId: string;  // 所有者ID
   plan?: string;  // 订阅计划

@@ -55,17 +55,17 @@ function makeAuth(overrides = {}) {
   };
   const auth = createAiAuth(
     {
-      issuer: 'https://api.test',
+      issuer: 'https://api.example.com',
       clientId: 'client-test',
       clientSecret: 'secret-test',
       redirectUri: 'https://app.example.com/api/auth/callback',
       resource: 'https://app.example.com/api',
       sessionSecret: 'x'.repeat(48),
       identity: {
-        api: 'https://api.test/bff',
+        api: 'https://api.example.com/bff',
         tenantId: TENANT,
         consentCreate: {
-          endpoint: 'https://api.test/bff/oauth/api/v1/internal/oauth/consents',
+          endpoint: 'https://api.example.com/bff/oauth/api/v1/internal/oauth/consents',
           apiKey: 'internal-key',
         },
       },
